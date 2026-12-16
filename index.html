@@ -54,8 +54,11 @@ nav{margin:6px 10px 8px;border:1px solid var(--line);border-radius:22px;box-shad
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.chip{white-space:nowrap;padding:8px 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px}
 .card{position:relative}.star{position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:var(--hi);font-size:20px}
 #wp{position:fixed;left:16px;right:16px;top:18%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;display:none;z-index:10;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#wifi{position:fixed;inset:0;background:var(--bg);z-index:7;display:none;flex-direction:column;overflow:auto;padding-bottom:20px}
+#wifi .bar{display:flex;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:#1d2733;color:#fff;align-items:center;border-bottom:3px solid var(--hi);position:sticky;top:0;z-index:2}
+#wifi .bar .btn.ghost{color:#fff;border-color:#3c4b5c}#wifi>.row,#wifi>div{margin-left:14px;margin-right:14px}
 </style></head><body>
-<header><span class="dot" id="dot"></span><h1>Metron Field<small id="hl"></small></h1><button class="btn ghost" id="inst" onclick="install()" aria-label="Install app">⤓ Install</button><button class="btn ghost" onclick="showConn()" aria-label="Change connection">⇄</button></header>
+<header><span class="dot" id="dot"></span><h1>Metron Field<small id="hl"></small></h1><button class="btn ghost" id="inst" onclick="install()" aria-label="Install app">⤓ Install</button><button class="btn ghost" id="wbtn" onclick="openW()" aria-label="WiFi networks">📶</button><button class="btn ghost" onclick="showConn()" aria-label="Change connection">⇄</button></header>
 <div id="off"><span>PC se connection toot gaya</span><button class="btn" onclick="showConn()">Reconnect</button></div><div id="svc"></div>
 <main>
  <section class="pane a" id="p-maps"></section>
@@ -77,6 +80,9 @@ nav{margin:6px 10px 8px;border:1px solid var(--line);border-radius:22px;box-shad
  </div>
  <details><summary>Router WiFi ya alag IP</summary><br><div class="seg"><input id="hi" inputmode="decimal" placeholder="10.42.0.1"><button class="btn ghost" onclick="setHost()">Use</button></div><small class="c">PC ka IP: Ubuntu par <code>hostname -I</code></small></details>
 </div>
+<div id="wifi"><div class="bar" style="margin:0;padding-left:14px;padding-right:14px"><button class="btn" onclick="closeW()">‹ Back</button><b style="flex:1;font-size:18px">WiFi</b><button class="btn ghost" onclick="try{Native.openWifi()}catch(e){}">Android settings</button></div>
+<div id="wcur" class="row" style="margin-top:14px"></div><div id="wnets"></div><div id="wsv2"></div>
+<div style="margin-top:14px"><button class="btn ghost" style="width:100%" onclick="wrelease()">App ka network chhodo (disconnect)</button></div></div>
 <div id="wp"><b id="wt" style="font-size:18px"></b><p class="c" style="margin:6px 0 12px">WiFi password daalo</p><input id="wpw" type="password" placeholder="Password" autocomplete="off"><label style="display:flex;align-items:center;gap:8px;margin:12px 0"><input id="wsv" type="checkbox" checked style="width:20px;height:20px"> Is phone par yaad rakho</label><div class="seg"><button class="btn ghost" onclick="wp.style.display='none'">Cancel</button><button class="btn" id="wgo">Connect</button></div></div>
 <div id="ins"><b style="font-size:18px">Android app ki tarah install karo</b><ol><li>Chrome mein ⋮ menu kholo</li><li><b>Install app</b> ya <b>Add to Home screen</b> dabao</li></ol><div id="chk" style="font-size:14px;margin:8px 0"></div><small>Agar “Install app” na dikhe: Chrome mein <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code> kholo, apna <code>http://10.42.0.1:8099</code> (jahan se app khul rahi hai) daalo, Enabled karo, Relaunch karo.</small><br><br><button class="btn" style="width:100%" onclick="ins.style.display='none'">OK</button></div>
 <div id="toast"></div><div id="dlg"><p id="dq"></p><div class="seg"><button class="btn ghost" onclick="dlg.style.display='none'">Cancel</button><button class="btn red" id="dy">Delete</button></div></div>
@@ -109,13 +115,23 @@ let view='maps',frames={};const SEC={maps:'Maps',rec:'Recording',proc:'Processin
 let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});addEventListener('appinstalled',()=>$('#inst').style.display='none');
 if(SECURE){const f=document.querySelector('#ins small');if(f)f.style.display='none'}
 if(matchMedia('(display-mode: standalone)').matches)$('#inst').style.display='none';
+if(!window.Native)$('#wbtn').style.display='none';
 if(window.Native){$('#inst').style.display='none';const h=document.querySelector('#help p.c');if(h)h.style.display='none'}
-let NL=[];
-function nets(){if(!window.Native||$('#conn').style.display=='none'||$('#wp').style.display=='block')return;try{NL=JSON.parse(Native.wifiList());$('#nets').innerHTML=NL.length?'<p class="c" style="margin:0 0 6px">Aas-paas ke networks · tap karo, password daalo, app khud connect karegi</p>'+NL.map((n,i)=>`<div class="row" onclick="wpick(${i})"><span class="fi">${n.secure?'🔒':'📶'}</span><div class="g"><b>${esc(n.ssid)}</b><small>${'▂▄▆█'.slice(0,Math.max(1,n.level))}${localStorage.getItem('mfp_'+n.ssid)?' · password saved':''}</small></div><span>›</span></div>`).join(''):'<p class="c">WiFi ON karo aur Location permission do, tab nearby networks dikhenge.</p>'}catch(e){}}
+let NL=[],pendS='';const sig=l=>'▂▄▆█'.slice(0,Math.max(1,l));
+function nets(){if(!window.Native)return;const cv=$('#conn').style.display!='none',wv=$('#wifi').style.display=='flex';if(!(cv||wv)||$('#wp').style.display=='block')return;
+ try{NL=JSON.parse(Native.wifiList());const h=NL.length?NL.map((n,i)=>`<div class="row" onclick="wpick(${i})"><span class="fi">${n.secure?'🔒':'📶'}</span><div class="g"><b>${esc(n.ssid)}</b><small>${sig(n.level)}${n.ssid==C.ssid?' · connected':''}${localStorage.getItem('mfp_'+n.ssid)?' · password saved':''}</small></div><span>›</span></div>`).join(''):'<p class="c">WiFi ON karo aur Location permission do, tab nearby networks dikhenge.</p>';
+ if(cv)$('#nets').innerHTML='<p class="c" style="margin:0 0 6px">Aas-paas ke networks · tap karo, password daalo, app khud connect karegi</p>'+h;
+ if(wv){$('#wnets').innerHTML='<p class="c" style="margin:10px 0 0">Aas-paas ke networks · tap karke connect karo</p>'+h;wcur()}}catch(e){}}
+function wcur(){let s=C.ssid||'';if(!s){try{s=Native.currentWifi()}catch(e){}}if(/unknown/i.test(s))s='';$('#wcur').innerHTML=`<span class="fi">📡</span><div class="g"><b>${s?esc(s):'Koi network connected nahi'}</b><small>${C.ssid?'App ke through connected':(s?'Phone ke WiFi se':'Neeche se network chuno')}</small></div>`}
+function wsaved(){const k=Object.keys(localStorage).filter(x=>x.startsWith('mfp_')).map(x=>x.slice(4));$('#wsv2').innerHTML=k.length?'<p class="c" style="margin:10px 0 0">Saved passwords</p>'+k.map(x=>`<div class="row"><span class="fi">🔑</span><div class="g"><b>${esc(x)}</b></div><button class="btn ghost" onclick="wforget(decodeURIComponent('${encodeURIComponent(x)}'))">Forget</button></div>`).join(''):''}
+function wforget(x){localStorage.removeItem('mfp_'+x);toast(x+' ka password hata diya');wsaved()}
+function openW(){$('#wifi').style.display='flex';wcur();wsaved();nets()}
+function closeW(){$('#wifi').style.display='none'}
+function wrelease(){try{Native.releaseWifi()}catch(e){}C.ssid='';localStorage.setItem('mf2',JSON.stringify(C));toast('App ka network chhod diya');wcur()}
 function wpick(i){const n=NL[i];if(!n.secure)return wcon(n.ssid,'');$('#wt').textContent=n.ssid;$('#wpw').value=localStorage.getItem('mfp_'+n.ssid)||'';$('#wp').style.display='block';
  $('#wgo').onclick=()=>{const pw=$('#wpw').value;if(pw.length<8)return toast('Password kam se kam 8 akshar ka hota hai');if($('#wsv').checked)localStorage.setItem('mfp_'+n.ssid,pw);$('#wp').style.display='none';wcon(n.ssid,pw)}}
-function wcon(s,p){$('#cs').textContent=s+' se connect ho raha hai…';$('#ring').className='ring';Native.connectWifi(s,p)}
-window.wifiResult=(ok,msg)=>{toast(msg);if(ok)wake()};
+function wcon(s,p){pendS=s;toast(s+' se connect ho raha hai…');$('#cs').textContent=s+' se connect ho raha hai…';$('#ring').className='ring';Native.connectWifi(s,p)}
+window.wifiResult=(ok,msg)=>{toast(msg);if(ok){C.ssid=pendS;localStorage.setItem('mf2',JSON.stringify(C));wcur();wake()}else{C.ssid='';wcur()}};
 setInterval(nets,4000);setTimeout(nets,800);
 function launch(v){const L={maps:[['🗺 Maps list',U('data','/maps')]],rec:[['⏺ Recording',U('rec','/start.html')]],proc:[['⚙ Processing',U('proc','/processing-create-map.html')]],data:[['🗺 Maps',U('data','/maps')],['🎒 Rosbags',U('data','/rosbags')]]}[v],p=$('#p-'+v);p.classList.remove('fr');
  p.innerHTML='<p class="c">Pehle PC hotspot se connect raho. Chrome HTTPS app ke andar local PC ke pages embed nahi karne deta, isliye page neeche ke button se seedha khulta hai.</p>'+L.map(([t,u])=>`<a class="btn" style="display:block;text-align:center;text-decoration:none;margin:12px 0;padding:20px;font-size:19px" href="${u}">${t} kholo ›</a>`).join('')}
